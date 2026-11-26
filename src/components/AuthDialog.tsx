@@ -11,7 +11,8 @@ import {
   registerWithEmail, 
   resetPassword, 
   signInWithGoogle, 
-  signInAsGuest 
+  signInAsGuest,
+  signInWithQuickEmail 
 } from '@/lib/firebase';
 import { 
   Mail, 
@@ -27,7 +28,9 @@ import {
   EyeOff, 
   Zap, 
   Globe, 
-  ShieldCheck 
+  ShieldCheck,
+  Sparkles,
+  ArrowRight
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -50,7 +53,9 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isGuestLoading, setIsGuestLoading] = useState(false);
+  const [isQuickLoading, setIsQuickLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const resetForm = () => {
@@ -58,6 +63,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
     setPassword('');
     setDisplayName('');
     setErrorMessage(null);
+    setErrorCode(null);
     setSuccessMessage(null);
     setIsLoading(false);
   };
@@ -69,9 +75,55 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
     onOpenChange(open);
   };
 
+  const handleQuickAccess = async (targetEmail?: string) => {
+    const cleanEmail = (targetEmail || email).trim();
+    if (!cleanEmail) {
+      setErrorMessage('Please enter an email address for Quick Sign-In.');
+      return;
+    }
+    setErrorMessage(null);
+    setErrorCode(null);
+    setIsQuickLoading(true);
+    try {
+      await signInWithQuickEmail(cleanEmail, displayName.trim());
+      toast.success(`Signed in as ${cleanEmail}`);
+      handleOpenChange(false);
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Quick sign-in failed.');
+    } finally {
+      setIsQuickLoading(false);
+    }
+  };
+
+  const handleAutoRegister = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) return;
+    setMode('signup');
+    setIsLoading(true);
+    setErrorMessage(null);
+    setErrorCode(null);
+    try {
+      await registerWithEmail(cleanEmail, password, displayName.trim());
+      toast.success('Account created & authenticated!');
+      handleOpenChange(false);
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      setErrorCode(err?.code || null);
+      if (err?.code === 'auth/operation-not-allowed') {
+        setErrorMessage('Email/Password provider is not enabled in Firebase Console. You can continue instantly with Quick Sign-In below or with Google.');
+      } else {
+        setErrorMessage(err.message || 'Registration failed.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setErrorCode(null);
     setSuccessMessage(null);
 
     const cleanEmail = email.trim();
@@ -118,6 +170,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
         if (onSuccess) onSuccess();
       }
     } catch (err: any) {
+      setErrorCode(err?.code || null);
       setErrorMessage(err.message || 'Authentication sequence failed.');
     } finally {
       setIsLoading(false);
@@ -126,6 +179,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
 
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
+    setErrorCode(null);
     setSuccessMessage(null);
     setIsGoogleLoading(true);
     try {
@@ -134,6 +188,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
       handleOpenChange(false);
       if (onSuccess) onSuccess();
     } catch (err: any) {
+      setErrorCode(err?.code || null);
       setErrorMessage(err.message || 'Google authentication failed.');
     } finally {
       setIsGoogleLoading(false);
@@ -142,6 +197,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
 
   const handleGuestSignIn = async () => {
     setErrorMessage(null);
+    setErrorCode(null);
     setSuccessMessage(null);
     setIsGuestLoading(true);
     try {
@@ -150,6 +206,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
       handleOpenChange(false);
       if (onSuccess) onSuccess();
     } catch (err: any) {
+      setErrorCode(err?.code || null);
       setErrorMessage(err.message || 'Guest initialization failed.');
     } finally {
       setIsGuestLoading(false);
@@ -258,8 +315,71 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
           {errorMessage && (
             <div className="p-3.5 rounded-xl bg-red-950/50 border border-red-800/60 text-red-200 text-xs flex items-start gap-3 animate-in fade-in slide-in-from-top-1">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 space-y-2">
+              <div className="flex-1 space-y-2.5">
                 <p className="font-semibold text-red-100 leading-relaxed">{errorMessage}</p>
+
+                {/* When account doesn't exist yet */}
+                {(errorCode === 'auth/user-not-found' || 
+                  errorCode === 'auth/invalid-credential' || 
+                  errorMessage.toLowerCase().includes('account does not exist') || 
+                  errorMessage.toLowerCase().includes('switch to "create account"')) && (
+                  <div className="pt-2 border-t border-red-900/50 space-y-2">
+                    <p className="text-[11px] text-zinc-300">
+                      If this is your first time signing in with this email, create your operative profile now:
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAutoRegister}
+                        disabled={isLoading || isQuickLoading}
+                        className="flex-1 py-1.5 px-3 bg-red-900 hover:bg-red-800 text-white font-semibold rounded-md transition-all text-xs flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Create Account Now</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAccess()}
+                        disabled={isLoading || isQuickLoading}
+                        className="py-1.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-md transition-all text-xs flex items-center justify-center gap-1.5"
+                      >
+                        <Zap className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Quick Access</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* When email/password is not enabled in Firebase Console */}
+                {(errorCode === 'auth/operation-not-allowed' || 
+                  errorMessage.toLowerCase().includes('not enabled in firebase')) && (
+                  <div className="pt-2 border-t border-red-900/50 space-y-2">
+                    <p className="text-[11px] text-zinc-300">
+                      Firebase project has not enabled Email/Password sign-in in console. Choose an instant alternative:
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAccess()}
+                        disabled={isQuickLoading}
+                        className="flex-1 py-1.5 px-3 bg-theme-accent hover:brightness-110 text-zinc-950 font-bold rounded-md transition-all text-xs flex items-center justify-center gap-1.5"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        <span>Quick Sign-In as {email ? email.split('@')[0] : 'Operative'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGoogleSignIn}
+                        disabled={isGoogleLoading}
+                        className="flex-1 py-1.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-md transition-all text-xs flex items-center justify-center gap-1.5"
+                      >
+                        <span>Continue with Google</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Domain not authorized in Firebase */}
                 {errorMessage.toLowerCase().includes('domain') && (
                   <div className="pt-2 border-t border-red-900/50 space-y-2 text-[11px] text-zinc-300">
                     <p className="leading-normal">
@@ -283,11 +403,11 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
                     <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={handleGuestSignIn}
-                        className="w-full py-1.5 px-3 bg-zinc-800 hover:bg-zinc-700 text-white font-medium rounded-md transition-colors text-center text-[11px] flex items-center justify-center gap-1.5"
+                        onClick={() => handleQuickAccess()}
+                        className="w-full py-1.5 px-3 bg-theme-accent hover:brightness-110 text-zinc-950 font-bold rounded-md transition-colors text-center text-[11px] flex items-center justify-center gap-1.5"
                       >
-                        <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        Continue with Guest Access
+                        <Zap className="w-3.5 h-3.5" />
+                        Continue with Quick Email Access
                       </button>
                     </div>
                   </div>
@@ -322,10 +442,21 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
             )}
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5" />
-                Email Address
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  Email Address
+                </label>
+                {!email && (
+                  <button
+                    type="button"
+                    onClick={() => setEmail('aumchauhan11@gmail.com')}
+                    className="text-[10px] text-theme-accent hover:underline flex items-center gap-1"
+                  >
+                    Use aumchauhan11@gmail.com
+                  </button>
+                )}
+              </div>
               <input
                 type="email"
                 required
@@ -335,6 +466,20 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full h-9 px-3 text-xs bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-theme-accent focus:ring-1 focus:ring-theme-accent transition-colors"
               />
+              {email && (
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-[10px] text-zinc-500">Fast sign-in:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAccess()}
+                    disabled={isQuickLoading || isLoading}
+                    className="text-[11px] text-theme-accent hover:underline font-semibold flex items-center gap-1"
+                  >
+                    <Zap className="w-3 h-3" />
+                    Quick Access as {email.split('@')[0]}
+                  </button>
+                </div>
+              )}
             </div>
 
             {mode !== 'forgot' && (
@@ -376,7 +521,7 @@ export const AuthDialog: React.FC<AuthDialogProps> = ({
 
             <button
               type="submit"
-              disabled={isLoading || isGoogleLoading || isGuestLoading}
+              disabled={isLoading || isGoogleLoading || isGuestLoading || isQuickLoading}
               className="w-full h-9 mt-2 flex items-center justify-center gap-2 bg-theme-accent text-white font-semibold text-xs rounded-lg hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-md shadow-theme-accent/20"
             >
               {isLoading ? (

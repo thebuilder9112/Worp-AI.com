@@ -55,6 +55,14 @@ export const DEFAULT_COMMANDS: CustomCommand[] = [
     prompt: 'Perform an exhaustive security and safety audit on the following code. Point out vulnerabilities (OWASP, injection, memory, auth flaws) and provide hardened production-ready patches.',
     isPreset: true,
     createdAt: new Date().toISOString()
+  },
+  {
+    id: 'preset-gmail',
+    name: '/gmail',
+    description: 'Open Gmail console & manage emails',
+    prompt: 'Access Gmail inbox, inspect recent email threads, summarize incoming messages, and draft replies.',
+    isPreset: true,
+    createdAt: new Date().toISOString()
   }
 ];
 

@@ -46,33 +46,84 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Handle Auth changes
   useEffect(() => {
+    const checkSimulated = () => {
+      const simUserStr = localStorage.getItem('warpmind_simulated_user');
+      if (simUserStr && !auth.currentUser) {
+        try {
+          const sim = JSON.parse(simUserStr);
+          setProfile(sim);
+          setUser({
+            uid: sim.uid,
+            email: sim.email,
+            displayName: sim.displayName,
+            isAnonymous: false,
+            photoURL: null,
+          } as any);
+          if (sim.theme) setThemeState(sim.theme as ThemeType);
+          if (sim.accentColor) setAccentColorState(sim.accentColor);
+        } catch (e) {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('storage', checkSimulated);
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setUser(user);
       if (user) {
-        const syncedProfile = await syncUserProfile(user);
-        setProfile(syncedProfile);
-        setThemeState(syncedProfile.theme as ThemeType || 'warp-dark');
-        setAccentColorState(syncedProfile.accentColor || '113 113 122');
-        // @ts-ignore
-        setFriendlyModeState(syncedProfile.friendlyMode || false);
-        // @ts-ignore
-        setIsDarkModeState(syncedProfile.isDarkMode !== false); // Default to true
-        
-        // Listen for real-time profile updates
-        const profileUnsubscribe = onSnapshot(doc(db, 'users', user.uid), (doc) => {
-           if (doc.exists()) {
-             const data = doc.data() as UserProfile & { friendlyMode?: boolean; isDarkMode?: boolean };
-             setProfile(data);
-             setThemeState(data.theme as ThemeType || 'warp-dark');
-             setAccentColorState(data.accentColor || '113 113 122');
-             setFriendlyModeState(data.friendlyMode || false);
-             setIsDarkModeState(data.isDarkMode !== false);
-           }
-        });
-        
-        setLoading(false);
-        return () => profileUnsubscribe();
+        setUser(user);
+        try {
+          const syncedProfile = await syncUserProfile(user);
+          setProfile(syncedProfile);
+          setThemeState(syncedProfile.theme as ThemeType || 'warp-dark');
+          setAccentColorState(syncedProfile.accentColor || '113 113 122');
+          // @ts-ignore
+          setFriendlyModeState(syncedProfile.friendlyMode || false);
+          // @ts-ignore
+          setIsDarkModeState(syncedProfile.isDarkMode !== false); // Default to true
+          
+          // Listen for real-time profile updates
+          const profileUnsubscribe = onSnapshot(doc(db, 'users', user.uid), (doc) => {
+             if (doc.exists()) {
+               const data = doc.data() as UserProfile & { friendlyMode?: boolean; isDarkMode?: boolean };
+               setProfile(data);
+               setThemeState(data.theme as ThemeType || 'warp-dark');
+               setAccentColorState(data.accentColor || '113 113 122');
+               setFriendlyModeState(data.friendlyMode || false);
+               setIsDarkModeState(data.isDarkMode !== false);
+             }
+          }, (err) => {
+            console.warn("Firestore profile snapshot error:", err);
+          });
+          
+          setLoading(false);
+          return () => profileUnsubscribe();
+        } catch (err) {
+          console.warn("Auth state profile sync fallback:", err);
+          setLoading(false);
+        }
       } else {
+        const simUserStr = localStorage.getItem('warpmind_simulated_user');
+        if (simUserStr) {
+          try {
+            const sim = JSON.parse(simUserStr);
+            setProfile(sim);
+            setUser({
+              uid: sim.uid,
+              email: sim.email,
+              displayName: sim.displayName,
+              isAnonymous: false,
+              photoURL: null,
+            } as any);
+            if (sim.theme) setThemeState(sim.theme as ThemeType);
+            if (sim.accentColor) setAccentColorState(sim.accentColor);
+            setLoading(false);
+            return;
+          } catch (e) {
+            // ignore
+          }
+        }
+        setUser(null);
         setProfile(null);
         const savedTheme = localStorage.getItem('warpmind-theme') as ThemeType;
         const savedColor = localStorage.getItem('warpmind-accent');
@@ -86,7 +137,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      window.removeEventListener('storage', checkSimulated);
+    };
   }, []);
 
   const setTheme = async (newTheme: ThemeType) => {

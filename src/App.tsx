@@ -54,7 +54,8 @@ import {
   X,
   Paperclip,
   Layers,
-  Files
+  Files,
+  Mail
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { getRandomSuggestions, SuggestionItem } from './data/suggestions';
@@ -97,6 +98,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { AuthDialog } from './components/AuthDialog';
 import { CustomCommandsManager } from './components/CustomCommandsManager';
 import { MultiItemModal } from './components/MultiItemModal';
+import { GmailModal } from './components/GmailModal';
 import { 
   AttachedItem, 
   readFileAsAttachedItem, 
@@ -284,6 +286,7 @@ function AppContent() {
   const [virtualFiles, setVirtualFiles] = useState<{ name: string, content: string, language: string }[]>([]);
   const [attachedFiles, setAttachedFiles] = useState<AttachedItem[]>([]);
   const [isMultiItemModalOpen, setIsMultiItemModalOpen] = useState(false);
+  const [isGmailOpen, setIsGmailOpen] = useState(false);
   const attachedFile = attachedFiles[0] || null;
   const setAttachedFile = (file: { name: string, type: string, data: string } | null) => {
     if (!file) {
@@ -785,6 +788,21 @@ function AppContent() {
           : `Please analyze and examine these ${attachedFiles.length} attached items in detail.`)
       : "");
 
+    // Check if user is invoking /gmail command directly
+    if (/^\s*(\/|\\)gmail\b/i.test(effectiveCommand)) {
+      setIsGmailOpen(true);
+      const ackMessage: Message = {
+        id: Math.random().toString(36).substring(7),
+        command: effectiveCommand,
+        response: `### ✉️ Gmail Workspace Console Activated\n\nI have opened the **Gmail Workspace Console** for you.\n\n**Key Features:**\n- **Live Inbox & Search**: Browse emails, filter unread/starred/sent, and search with Gmail query operators (e.g. \`from:github\`, \`is:unread\`).\n- **AI Compose & Polish**: Draft professional emails with AI assistance and send directly.\n- **Attach to Prompt Box**: Click the paperclip icon on any email to bring its full content into Worp AI for instant summaries, sentiment analysis, or response drafting.\n\n*Note: Sending and trashing emails always require explicit user confirmation before execution.*`,
+        timestamp: new Date(),
+        isStreaming: false
+      };
+      setMessages(prev => [...prev, ackMessage]);
+      setInput('');
+      return;
+    }
+
     // Check if user is creating a custom command directly from the prompt area:
     // e.g. /createcommand /eli5 Explain in simple English like I am 5
     const creation = parseCommandCreation(effectiveCommand);
@@ -982,6 +1000,10 @@ function AppContent() {
         e.preventDefault();
         setIsMultiItemModalOpen(true);
       }
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault();
+        setIsGmailOpen(true);
+      }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
@@ -1084,6 +1106,21 @@ function AppContent() {
       shortcut: '⌘+SHIFT+U',
       category: 'Attachments', 
       action: () => setIsMultiItemModalOpen(true) 
+    },
+    { 
+      id: 'open-gmail', 
+      label: 'Gmail Workspace Console (Inbox, Search, Threads)', 
+      icon: <Mail className="w-4 h-4 text-red-500" />, 
+      shortcut: '⌘+G',
+      category: 'Google Workspace', 
+      action: () => setIsGmailOpen(true) 
+    },
+    { 
+      id: 'compose-gmail', 
+      label: 'Compose New Email via Gmail (AI Assist)', 
+      icon: <SendHorizontal className="w-4 h-4 text-theme-accent" />, 
+      category: 'Google Workspace', 
+      action: () => setIsGmailOpen(true) 
     },
   ];
 
@@ -1440,6 +1477,16 @@ function AppContent() {
                 </button>
               )}
               
+              <button 
+                onClick={() => setIsGmailOpen(true)}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl transition-all group mb-1 ${friendlyMode ? 'bg-red-500/10 text-red-400 hover:text-red-300 hover:bg-red-500/15 border border-red-500/20' : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent hover:border-zinc-800'}`}
+                title="Open Gmail Workspace Console (⌘+G)"
+              >
+                <Mail className="w-4 h-4 text-red-500 group-hover:scale-110 transition-transform" />
+                <span>Gmail Workspace</span>
+                <span className="ml-auto text-[10px] font-mono text-zinc-500 group-hover:text-zinc-300">⌘G</span>
+              </button>
+
               <button 
                 onClick={() => {
                   setActiveSettingsTab('commands');
@@ -2371,6 +2418,21 @@ function AppContent() {
                        </button>
 
                        <button 
+                         id="gmail-toolbar-btn"
+                         type="button"
+                         onClick={() => setIsGmailOpen(true)}
+                         className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono transition-all ${
+                           isDarkMode 
+                             ? 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-red-400 border border-zinc-800/80' 
+                             : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-600 hover:text-red-500 border border-zinc-300'
+                         }`}
+                         title="Open Gmail Workspace Console (⌘+G)"
+                       >
+                         <Mail className="w-3.5 h-3.5 text-red-500" />
+                         <span>Gmail</span>
+                       </button>
+
+                       <button 
                          id="voice-input-btn"
                          type="button"
                          onClick={toggleListening}
@@ -2404,6 +2466,15 @@ function AppContent() {
             }}
             onClearAll={() => {
               setAttachedFiles([]);
+            }}
+            isDarkMode={isDarkMode}
+          />
+
+          <GmailModal
+            isOpen={isGmailOpen}
+            onClose={() => setIsGmailOpen(false)}
+            onAttachEmailToPrompt={(item) => {
+              setAttachedFiles(prev => [...prev, item]);
             }}
             isDarkMode={isDarkMode}
           />
